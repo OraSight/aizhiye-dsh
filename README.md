@@ -279,8 +279,8 @@ QA_STUDENT_PASSWORD=... node test/manual/inject-check.mjs --without-credentials
         apiKeyEnv: AIZHIYE_KEY
         api: openai-completions
         baseURL: https://ohhub.net/v1
-        defaultContextWindow: 131072
-        defaultMaxTokens: 8192
+        defaultContextWindow: 1048576
+        defaultMaxTokens: 393216
         models:
           - id: deepseek-v4.1-flash
             name: deepseek-v4.1-flash
