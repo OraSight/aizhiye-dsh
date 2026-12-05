@@ -171,6 +171,10 @@ git tag "v$(node -p "require('./package.json').version")" && git push --tags
 npm 上的版本一经发布不可覆盖：改完代码要么升版本号，要么先 `npm unpublish` 再重发
 （发布后 72 小时内才允许，且同名同版本可能被永久占用）。
 
+凭据失效时的报错很误导：`npm publish` 回 404 `PUT … Not found`——npm 不向未认证的
+请求透露包是否存在；而 `npm whoami` 会直接 401。所以发布前先跑一次 `whoami`，
+比对着 404 猜包名省事。
+
 ### 改完代码重新发布
 
 已发布的版本号不能复用，直接 `npm publish` 会报 403。按下表逐条走：
