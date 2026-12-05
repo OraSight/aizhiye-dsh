@@ -186,3 +186,25 @@ test('凭据：要删的引用不存在时原样返回', () => {
   const src = ['version: 1', 'refs:', '  A: "1"', ''].join('\n')
   assert.equal(dropCredentialRef(src, 'MISSING'), src)
 })
+
+test('模型自带容量时写进模型条目，provider 默认保持保守值', () => {
+  const mixed = [
+    { id: 'DeepSeek-V4.1-Flash-1017', name: 'DeepSeek-V4.1-Flash-1017', contextWindow: 1048576, maxTokens: 393216 },
+    { id: 'PaddleOCR-VL-1.5', name: 'PaddleOCR-VL-1.5', contextWindow: 16384, maxTokens: 8192 },
+  ]
+  const out = upsertProviderConfig(PATCH, mixed, SPEC)
+  // 每个模型带自己的上限：模型条目优先于 provider 级默认。
+  assert.match(out, /^ {10}- id: DeepSeek-V4\.1-Flash-1017$/m)
+  assert.match(out, /^ {12}contextWindow: 1048576$/m)
+  assert.match(out, /^ {12}maxTokens: 393216$/m)
+  assert.match(out, /^ {12}contextWindow: 16384$/m)
+  // provider 级默认值不能被拉到 1M：否则没声明容量的小模型会被顶爆。
+  assert.match(out, /^ {8}defaultContextWindow: 131072$/m)
+  assert.match(out, /^ {8}defaultMaxTokens: 8192$/m)
+})
+
+test('模型没有容量字段时不写空键', () => {
+  const out = upsertProviderConfig(PATCH, [{ id: 'x', name: 'x' }], SPEC)
+  assert.doesNotMatch(out, /contextWindow: undefined/)
+  assert.doesNotMatch(out, /maxTokens: undefined/)
+})

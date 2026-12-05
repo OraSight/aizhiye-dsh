@@ -39,6 +39,20 @@ const PROVIDER_SPEC = {
 }
 
 /**
+ * 各模型真实的容量。网关的 `/models` 只返回 id 与 name，不带上下文长度与输出上限，
+ * 只能按 id 维护；`dsh-llm-pi-ai` 的取值顺序是「模型条目 > provider 级默认」，
+ * 所以这里写进模型条目，provider 级默认只留给未知模型兜底。
+ *
+ * 两者的量级差别就是踩坑来源：DeepSeek 那档 1M 上下文、PaddleOCR 只有 16K。
+ * 用 provider 级默认值统一声明，OCR 模型会因 maxTokens 超过上下文而 400
+ * （`'max_tokens' is too large … maximum context length is 16384`）。
+ */
+const MODEL_LIMITS = {
+  'DeepSeek-V4.1-Flash-1017': { contextWindow: 1048576, maxTokens: 393216 },
+  'PaddleOCR-VL-1.5': { contextWindow: 16384, maxTokens: 8192 },
+}
+
+/**
  * 改名（2026-11-23，`dsh-azy-entry` → `dsh-aizhiye`）之前用的标识。
  *
  * 留着只为清理：旧 provider 段指向一个已不存在的凭据名，不删的话 DSH 的模型
@@ -411,7 +425,11 @@ async function listGatewayModels(key) {
 
   const payload = await response.json().catch(() => null)
   const items = Array.isArray(payload?.data) ? payload.data : []
-  const models = items.filter(isChatModel).map(item => ({ id: item.id, name: item.name || item.id }))
+  const models = items.filter(isChatModel).map(item => ({
+    id: item.id,
+    name: item.name || item.id,
+    ...MODEL_LIMITS[item.id],
+  }))
   if (models.length === 0) throw new HttpError(502, '网关没有返回可用的聊天模型')
   return models
 }
