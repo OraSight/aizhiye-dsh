@@ -208,3 +208,15 @@ test('模型没有容量字段时不写空键', () => {
   assert.doesNotMatch(out, /contextWindow: undefined/)
   assert.doesNotMatch(out, /maxTokens: undefined/)
 })
+
+test('声明了输入模态时写成 YAML 流式列表', () => {
+  const vision = [
+    { id: 'PaddleOCR-VL-1.5', name: 'PaddleOCR-VL-1.5', contextWindow: 16384, maxTokens: 4096, input: ['text', 'image'] },
+    { id: 'plain', name: 'plain' },
+  ]
+  const out = upsertProviderConfig(PATCH, vision, SPEC)
+  assert.match(out, /^ {12}input: \[text, image\]$/m)
+  // 没声明模态的模型不写空键，交给默认值。
+  assert.doesNotMatch(out, /input: \[\]/)
+  assert.doesNotMatch(out, /input: undefined/)
+})

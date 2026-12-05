@@ -39,27 +39,21 @@ const PROVIDER_SPEC = {
 }
 
 /**
- * 各模型真实的容量。网关的 `/models` 只返回 id 与 name，不带上下文长度与输出上限，
- * 只能按 id 维护；`dsh-llm-pi-ai` 的取值顺序是「模型条目 > provider 级默认」，
- * 所以这里写进模型条目，provider 级默认只留给未知模型兜底。
+ * 各模型真实的容量与输入模态。网关的 `/models` 只返回 id 与 name，其余全靠 id 维护；
+ * `dsh-llm-pi-ai` 的取值顺序是「模型条目 > provider 级默认」，所以写进模型条目。
  *
  * 上下文按网关实测值填，不照抄官方文档：DeepSeek 官方标 1M，但这个中继部署的
  * `max_model_len` 只有 397312。`maxTokens` 必须给输入留足余量——它和输入共享同一个
  * 上下文，写满（393216）会让 5000 token 的 system prompt 直接溢出：
  * `Requested token count exceeds the model's maximum context length of 397312`。
+ *
+ * `input` 不写就是纯文本：带图片的消息会被 harness 在本地拒掉
+ * （`model "…" does not support image input`），所以视觉模型必须显式声明 image。
  */
 const MODEL_LIMITS = {
-  'DeepSeek-V4.1-Flash-1017': { contextWindow: 397312, maxTokens: 65536 },
+  'DeepSeek-V4.1-Flash-1017': { contextWindow: 397312, maxTokens: 65536, input: ['text', 'image'] },
+  'PaddleOCR-VL-1.5': { contextWindow: 16384, maxTokens: 4096, input: ['text', 'image'] },
 }
-
-/**
- * 不列入模型清单的 id。
- *
- * `PaddleOCR-VL-1.5` 是 OCR 模型，不支持工具调用；而 harness 每条请求都带 tools，
- * 选中它必然 400（`"auto" tool choice requires --enable-auto-tool-choice …`）。
- * 列出来只会多一个点不开的选项。
- */
-const EXCLUDED_MODELS = new Set(['PaddleOCR-VL-1.5'])
 
 
 /**
@@ -436,7 +430,7 @@ async function listGatewayModels(key) {
   const payload = await response.json().catch(() => null)
   const items = Array.isArray(payload?.data) ? payload.data : []
   const models = items
-    .filter(item => isChatModel(item) && !EXCLUDED_MODELS.has(item.id))
+    .filter(isChatModel)
     .map(item => ({
       id: item.id,
       name: item.name || item.id,
