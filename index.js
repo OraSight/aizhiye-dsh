@@ -43,14 +43,24 @@ const PROVIDER_SPEC = {
  * 只能按 id 维护；`dsh-llm-pi-ai` 的取值顺序是「模型条目 > provider 级默认」，
  * 所以这里写进模型条目，provider 级默认只留给未知模型兜底。
  *
- * 两者的量级差别就是踩坑来源：DeepSeek 那档 1M 上下文、PaddleOCR 只有 16K。
- * 用 provider 级默认值统一声明，OCR 模型会因 maxTokens 超过上下文而 400
- * （`'max_tokens' is too large … maximum context length is 16384`）。
+ * 上下文按网关实测值填，不照抄官方文档：DeepSeek 官方标 1M，但这个中继部署的
+ * `max_model_len` 只有 397312。`maxTokens` 必须给输入留足余量——它和输入共享同一个
+ * 上下文，写满（393216）会让 5000 token 的 system prompt 直接溢出：
+ * `Requested token count exceeds the model's maximum context length of 397312`。
  */
 const MODEL_LIMITS = {
-  'DeepSeek-V4.1-Flash-1017': { contextWindow: 1048576, maxTokens: 393216 },
-  'PaddleOCR-VL-1.5': { contextWindow: 16384, maxTokens: 8192 },
+  'DeepSeek-V4.1-Flash-1017': { contextWindow: 397312, maxTokens: 65536 },
 }
+
+/**
+ * 不列入模型清单的 id。
+ *
+ * `PaddleOCR-VL-1.5` 是 OCR 模型，不支持工具调用；而 harness 每条请求都带 tools，
+ * 选中它必然 400（`"auto" tool choice requires --enable-auto-tool-choice …`）。
+ * 列出来只会多一个点不开的选项。
+ */
+const EXCLUDED_MODELS = new Set(['PaddleOCR-VL-1.5'])
+
 
 /**
  * 改名（2026-11-23，`dsh-azy-entry` → `dsh-aizhiye`）之前用的标识。
@@ -425,11 +435,13 @@ async function listGatewayModels(key) {
 
   const payload = await response.json().catch(() => null)
   const items = Array.isArray(payload?.data) ? payload.data : []
-  const models = items.filter(isChatModel).map(item => ({
-    id: item.id,
-    name: item.name || item.id,
-    ...MODEL_LIMITS[item.id],
-  }))
+  const models = items
+    .filter(item => isChatModel(item) && !EXCLUDED_MODELS.has(item.id))
+    .map(item => ({
+      id: item.id,
+      name: item.name || item.id,
+      ...MODEL_LIMITS[item.id],
+    }))
   if (models.length === 0) throw new HttpError(502, '网关没有返回可用的聊天模型')
   return models
 }
